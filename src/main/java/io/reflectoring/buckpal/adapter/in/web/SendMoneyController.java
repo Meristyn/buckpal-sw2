@@ -5,6 +5,12 @@ import io.reflectoring.buckpal.application.domain.model.Money;
 import io.reflectoring.buckpal.application.port.in.SendMoneyCommand;
 import io.reflectoring.buckpal.application.port.in.SendMoneyUseCase;
 import io.reflectoring.buckpal.common.WebAdapter;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -18,10 +24,26 @@ import org.springframework.web.bind.annotation.RestController;
 @WebAdapter
 @RestController
 @RequiredArgsConstructor
+@Tag(name = "Cuentas y Transferencias", description = "Operaciones REST de consulta de saldo, depósitos y transferencias entre cuentas.")
 class SendMoneyController {
 
 	private final SendMoneyUseCase sendMoneyUseCase;
 
+	@Operation(
+			summary = "Transferir dinero entre cuentas",
+			description = "Transfiere un monto positivo desde una cuenta de origen hacia una cuenta de destino respetando el saldo disponible y el límite máximo por transferencia.")
+	@ApiResponses(value = {
+			@ApiResponse(responseCode = "200", description = "Transferencia ejecutada correctamente",
+					content = @Content(mediaType = "application/json", schema = @Schema(implementation = Boolean.class))),
+			@ApiResponse(responseCode = "400", description = "Solicitud inválida (campos nulos, monto no positivo o JSON mal formado)",
+					content = @Content),
+			@ApiResponse(responseCode = "404", description = "Alguna de las cuentas no existe",
+					content = @Content),
+			@ApiResponse(responseCode = "422", description = "Regla de negocio incumplida (saldo insuficiente o monto por encima del límite permitido)",
+					content = @Content),
+			@ApiResponse(responseCode = "500", description = "Error interno inesperado del servidor",
+					content = @Content)
+	})
 	@PostMapping(path = "/accounts/send")
 	ResponseEntity<Boolean> sendMoney(@Valid @RequestBody SendMoneyRequest request) {
 		SendMoneyCommand command = new SendMoneyCommand(
@@ -36,9 +58,13 @@ class SendMoneyController {
 		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(false);
 	}
 
+	@Schema(name = "SendMoneyRequest", description = "Datos requeridos para transferir dinero entre dos cuentas")
 	record SendMoneyRequest(
+			@Schema(description = "ID de la cuenta de origen", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
 			@NotNull Long sourceAccountId,
+			@Schema(description = "ID de la cuenta de destino", example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
 			@NotNull Long targetAccountId,
+			@Schema(description = "Monto entero positivo a transferir", example = "500", minimum = "1", requiredMode = Schema.RequiredMode.REQUIRED)
 			@NotNull @Positive Long amount) {
 	}
 
