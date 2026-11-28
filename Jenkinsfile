@@ -6,11 +6,41 @@ def runGradle(String tasks) {
     }
 }
 
+def runCmd(String unixCmd, String winCmd = unixCmd) {
+    if (isUnix()) {
+        sh unixCmd
+    } else {
+        bat winCmd
+    }
+}
+
+def runCmdStatus(String unixCmd, String winCmd = unixCmd) {
+    if (isUnix()) {
+        return sh(script: unixCmd, returnStatus: true)
+    } else {
+        return bat(script: winCmd, returnStatus: true)
+    }
+}
+
 pipeline {
     agent any
 
     tools {
         jdk 'JDK17'
+    }
+
+    triggers {
+        githubPush()
+        // Respaldo cuando Jenkins corre en red local y no es accesible desde los webhooks de GitHub
+        pollSCM('H/2 * * * *')
+    }
+
+    environment {
+        IMAGE_NAME     = 'buckpal-sw2'
+        TEST_CONTAINER = "buckpal-test-${env.BUILD_NUMBER}"
+        TEST_PORT      = '8082'
+        DEPLOY_PORT    = '8081'
+        GITHUB_REPO    = 'Meristyn/buckpal-sw2'
     }
 
     parameters {
@@ -19,19 +49,45 @@ pipeline {
             defaultValue: true,
             description: 'Ejecutar pruebas E2E de caja negra con Selenium (requiere Chrome/Chromium en el agente).'
         )
+        booleanParam(
+            name: 'RUN_API_TESTS',
+            defaultValue: true,
+            description: 'Ejecutar pruebas de API (Gradle apiTest) contra la instancia efimera de prueba.'
+        )
+        booleanParam(
+            name: 'RUN_PERFORMANCE',
+            defaultValue: true,
+            description: 'Ejecutar pruebas de rendimiento con Apache JMeter (TestBuckpalWeb.jmx).'
+        )
+        booleanParam(
+            name: 'RUN_SECURITY',
+            defaultValue: true,
+            description: 'Ejecutar analisis de seguridad dinamico con OWASP ZAP.'
+        )
+        booleanParam(
+            name: 'RUN_DOCKER_DEPLOY',
+            defaultValue: true,
+            description: 'Desplegar el contenedor de la aplicacion con Docker Compose al finalizar en verde.'
+        )
+        string(
+            name: 'JMETER_HOME',
+            defaultValue: '',
+            description: 'Ruta opcional a la instalacion local de Apache JMeter; si esta vacia o no existe, usa justb4/jmeter en Docker.'
+        )
     }
 
     options {
         timestamps()
         skipDefaultCheckout(true)
         buildDiscarder(logRotator(numToKeepStr: '10'))
-        timeout(time: 20, unit: 'MINUTES')
+        timeout(time: 30, unit: 'MINUTES')
     }
 
     stages {
 
         stage('Checkout') {
             steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
                 echo 'Obteniendo codigo del repositorio...'
                 checkout scm
             }
@@ -39,6 +95,7 @@ pipeline {
 
         stage('Build') {
             steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
                 echo 'Compilando codigo fuente y pruebas...'
                 runGradle('clean compileJava compileTestJava')
             }
@@ -46,6 +103,7 @@ pipeline {
 
         stage('Unit & Integration Tests') {
             steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
                 echo 'Ejecutando pruebas unitarias, de arquitectura, integracion y sistema...'
                 runGradle('test jacocoTestReport')
             }
@@ -56,6 +114,7 @@ pipeline {
                 expression { params.RUN_SELENIUM }
             }
             steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
                 echo 'Ejecutando pruebas E2E de caja negra con Selenium...'
                 runGradle('blackboxTest jacocoTestReport')
             }
@@ -63,11 +122,23 @@ pipeline {
 
         stage('SonarQube Analysis') {
             steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
                 catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
                     echo 'Ejecutando analisis de calidad y cobertura con SonarQube...'
-                    withEnv(["JAVA_HOME=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.10002-hotspot", "PATH+JDK21=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.10002-hotspot\\bin"]) {
-                        withSonarQubeEnv('SonarQube') {
-                            runGradle('sonar')
+                    script {
+                        if (isUnix()) {
+                            withSonarQubeEnv('SonarQube') {
+                                runGradle('sonar')
+                            }
+                        } else {
+                            withEnv([
+                                "JAVA_HOME=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.10002-hotspot",
+                                "PATH+JDK21=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.10002-hotspot\\bin"
+                            ]) {
+                                withSonarQubeEnv('SonarQube') {
+                                    runGradle('sonar')
+                                }
+                            }
                         }
                     }
                 }
@@ -76,6 +147,7 @@ pipeline {
 
         stage('Quality Gate') {
             steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
                 catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE', catchInterruptions: true) {
                     timeout(time: 2, unit: 'MINUTES') {
                         script {
@@ -89,14 +161,152 @@ pipeline {
 
         stage('Package') {
             steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
                 echo 'Empaquetando artefacto Spring Boot (bootJar)...'
                 runGradle('bootJar')
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
+                echo "Construyendo imagen Docker ${env.IMAGE_NAME}:${env.BUILD_NUMBER}..."
+                runCmd("docker build -t ${env.IMAGE_NAME}:${env.BUILD_NUMBER} -t ${env.IMAGE_NAME}:latest .")
+            }
+        }
+
+        stage('Start Test Instance') {
+            when {
+                expression { params.RUN_API_TESTS || params.RUN_PERFORMANCE || params.RUN_SECURITY }
+            }
+            steps {
+                script {
+                    env.LAST_STAGE = env.STAGE_NAME
+                    echo "Iniciando instancia efimera ${env.TEST_CONTAINER} en puerto ${env.TEST_PORT} (perfil demo)..."
+                    runCmdStatus(
+                        "docker rm -f ${env.TEST_CONTAINER} 2>/dev/null || true",
+                        "docker rm -f ${env.TEST_CONTAINER} 2>NUL || exit /b 0"
+                    )
+                    runCmd(
+                        "docker run -d --name ${env.TEST_CONTAINER} -p ${env.TEST_PORT}:8080 -e SPRING_PROFILES_ACTIVE=demo ${env.IMAGE_NAME}:${env.BUILD_NUMBER}"
+                    )
+                    echo "Esperando a que http://localhost:${env.TEST_PORT}/v3/api-docs responda HTTP 200..."
+                    try {
+                        timeout(time: 90, unit: 'SECONDS') {
+                            waitUntil(initialRecurrencePeriod: 2000) {
+                                def status = runCmdStatus(
+                                    "curl -sf http://localhost:${env.TEST_PORT}/v3/api-docs > /dev/null",
+                                    "curl -sf http://localhost:${env.TEST_PORT}/v3/api-docs > NUL"
+                                )
+                                return status == 0
+                            }
+                        }
+                    } catch (err) {
+                        echo 'La instancia de prueba no respondio a tiempo. Ultimos logs del contenedor:'
+                        runCmdStatus("docker logs ${env.TEST_CONTAINER}")
+                        throw err
+                    }
+                }
+            }
+        }
+
+        stage('API Tests') {
+            when {
+                expression { params.RUN_API_TESTS }
+            }
+            steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
+                echo "Ejecutando pruebas de API contra http://localhost:${env.TEST_PORT}..."
+                runGradle("apiTest -Dapi.baseUrl=http://localhost:${env.TEST_PORT}")
+            }
+        }
+
+        stage('Performance (JMeter)') {
+            when {
+                expression { params.RUN_PERFORMANCE }
+            }
+            steps {
+                script {
+                    env.LAST_STAGE = env.STAGE_NAME
+                    echo 'Preparando directorio de reportes de JMeter...'
+                    runCmd(
+                        'rm -rf build/reports/jmeter && mkdir -p build/reports/jmeter',
+                        'if exist build\\reports\\jmeter rmdir /s /q build\\reports\\jmeter && mkdir build\\reports\\jmeter'
+                    )
+
+                    def localJmeter = null
+                    def configuredHome = params.JMETER_HOME?.trim()
+                    if (configuredHome) {
+                        def candidate = isUnix() ? "${configuredHome}/bin/jmeter" : "${configuredHome}\\bin\\jmeter.bat"
+                        if (fileExists(candidate)) {
+                            localJmeter = candidate
+                        }
+                    } else {
+                        def pathCheck = runCmdStatus('command -v jmeter >/dev/null 2>&1', 'where jmeter >NUL 2>&1')
+                        if (pathCheck == 0) {
+                            localJmeter = 'jmeter'
+                        }
+                    }
+
+                    if (localJmeter) {
+                        echo "Ejecutando JMeter local (${localJmeter}) contra localhost:${env.TEST_PORT}..."
+                        runCmd(
+                            "\"${localJmeter}\" -n -t TestBuckpalWeb.jmx -Jhost=localhost -Jport=${env.TEST_PORT} -l build/reports/jmeter/results.jtl -j build/reports/jmeter/jmeter.log -e -o build/reports/jmeter/dashboard",
+                            "\"${localJmeter}\" -n -t TestBuckpalWeb.jmx -Jhost=localhost -Jport=${env.TEST_PORT} -l build\\reports\\jmeter\\results.jtl -j build\\reports\\jmeter\\jmeter.log -e -o build\\reports\\jmeter\\dashboard"
+                        )
+                    } else {
+                        echo 'JMeter local no disponible; ejecutando con contenedor justb4/jmeter...'
+                        def addHost = isUnix() ? '--add-host=host.docker.internal:host-gateway' : ''
+                        runCmd(
+                            "docker run --rm ${addHost} -v \"${env.WORKSPACE}:/tests\" justb4/jmeter -n -t /tests/TestBuckpalWeb.jmx -Jhost=host.docker.internal -Jport=${env.TEST_PORT} -l /tests/build/reports/jmeter/results.jtl -j /tests/build/reports/jmeter/jmeter.log -e -o /tests/build/reports/jmeter/dashboard",
+                            "docker run --rm -v \"${env.WORKSPACE}:/tests\" justb4/jmeter -n -t /tests/TestBuckpalWeb.jmx -Jhost=host.docker.internal -Jport=${env.TEST_PORT} -l /tests/build/reports/jmeter/results.jtl -j /tests/build/reports/jmeter/jmeter.log -e -o /tests/build/reports/jmeter/dashboard"
+                        )
+                    }
+
+                    try {
+                        publishHTML(target: [
+                            allowMissing: true,
+                            alwaysLinkToLastBuild: true,
+                            keepAll: true,
+                            reportDir: 'build/reports/jmeter/dashboard',
+                            reportFiles: 'index.html',
+                            reportName: 'JMeter Performance Report'
+                        ])
+                    } catch (NoSuchMethodError ignored) {
+                        echo 'Plugin "HTML Publisher" no instalado en Jenkins; el dashboard de JMeter queda archivado como artefacto.'
+                    }
+                }
+            }
+        }
+
+        stage('Deploy') {
+            when {
+                expression {
+                    params.RUN_DOCKER_DEPLOY && (
+                        !env.BRANCH_NAME || env.BRANCH_NAME == 'development' || env.BRANCH_NAME == 'main'
+                    )
+                }
+            }
+            steps {
+                script { env.LAST_STAGE = env.STAGE_NAME }
+                echo "Desplegando ${env.IMAGE_NAME}:${env.BUILD_NUMBER} en puerto ${env.DEPLOY_PORT} con Docker Compose (--no-build)..."
+                runCmd(
+                    "IMAGE_TAG=${env.BUILD_NUMBER} APP_PORT=${env.DEPLOY_PORT} docker compose up -d --no-build --force-recreate",
+                    "set IMAGE_TAG=${env.BUILD_NUMBER}&& set APP_PORT=${env.DEPLOY_PORT}&& docker compose up -d --no-build --force-recreate"
+                )
             }
         }
     }
 
     post {
         always {
+            script {
+                echo "Deteniendo y limpiando instancia efimera ${env.TEST_CONTAINER}..."
+                runCmdStatus(
+                    "docker rm -f ${env.TEST_CONTAINER} 2>/dev/null || true",
+                    "docker rm -f ${env.TEST_CONTAINER} 2>NUL || exit /b 0"
+                )
+            }
             junit allowEmptyResults: true, testResults: '**/build/test-results/**/*.xml'
             script {
                 try {
@@ -107,7 +317,7 @@ pipeline {
                     echo 'Plugin "Coverage" no instalado en Jenkins; se omite la publicacion grafica de JaCoCo.'
                 }
             }
-            archiveArtifacts artifacts: 'build/libs/*.jar', fingerprint: true, allowEmptyArchive: true
+            archiveArtifacts artifacts: 'build/libs/*.jar, build/reports/jmeter/**, build/reports/zap/**', fingerprint: true, allowEmptyArchive: true
         }
 
         success {
