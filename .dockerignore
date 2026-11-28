@@ -1,0 +1,7 @@
+# Ignorar todo el workspace y enviar solo el bootJar al contexto de Docker
+*
+!build
+build/*
+!build/libs
+build/libs/*
+!build/libs/buckpal.jar

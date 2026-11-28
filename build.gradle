@@ -46,6 +46,14 @@ dependencies {
     runtimeOnly 'com.h2database:h2'
 }
 
+bootJar {
+    archiveFileName = 'buckpal.jar'
+}
+
+jar {
+    enabled = false
+}
+
 test {
     useJUnitPlatform()
     exclude 'io/reflectoring/buckpal/blackbox/**'
