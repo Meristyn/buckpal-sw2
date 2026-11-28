@@ -279,6 +279,57 @@ pipeline {
             }
         }
 
+        stage('Security (OWASP ZAP)') {
+            when {
+                expression { params.RUN_SECURITY }
+            }
+            steps {
+                script {
+                    env.LAST_STAGE = env.STAGE_NAME
+                    echo 'Preparando directorio de reportes de OWASP ZAP...'
+                    runCmd(
+                        'rm -rf build/reports/zap && mkdir -p build/reports/zap && chmod 777 build/reports/zap',
+                        'if exist build\\reports\\zap rmdir /s /q build\\reports\\zap && mkdir build\\reports\\zap'
+                    )
+
+                    def targetUrl = "http://host.docker.internal:${env.TEST_PORT}"
+                    def zapWorkDir = isUnix() ? "${env.WORKSPACE}/build/reports/zap" : "${env.WORKSPACE}\\build\\reports\\zap"
+                    def addHost = isUnix() ? '--add-host=host.docker.internal:host-gateway' : ''
+
+                    echo "Ejecutando OWASP ZAP Baseline Scan contra ${targetUrl}..."
+                    def baselineExit = runCmdStatus(
+                        "docker run --rm ${addHost} -v \"${zapWorkDir}:/zap/wrk:rw\" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t ${targetUrl} -r zap-baseline-report.html -I",
+                        "docker run --rm -v \"${zapWorkDir}:/zap/wrk:rw\" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t ${targetUrl} -r zap-baseline-report.html -I"
+                    )
+                    echo "OWASP ZAP Baseline exit code: ${baselineExit}"
+
+                    echo "Ejecutando OWASP ZAP API Scan contra ${targetUrl}/v3/api-docs..."
+                    def apiScanExit = runCmdStatus(
+                        "docker run --rm ${addHost} -v \"${zapWorkDir}:/zap/wrk:rw\" ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t ${targetUrl}/v3/api-docs -f openapi -O ${targetUrl} -r zap-api-report.html -I",
+                        "docker run --rm -v \"${zapWorkDir}:/zap/wrk:rw\" ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t ${targetUrl}/v3/api-docs -f openapi -O ${targetUrl} -r zap-api-report.html -I"
+                    )
+                    echo "OWASP ZAP API Scan exit code: ${apiScanExit}"
+
+                    if (baselineExit == 1 || apiScanExit == 1 || baselineExit > 2 || apiScanExit > 2) {
+                        unstable("OWASP ZAP reporto hallazgos criticos o error de ejecucion (baseline=${baselineExit}, api=${apiScanExit}).")
+                    }
+
+                    try {
+                        publishHTML(target: [
+                            allowMissing: true,
+                            alwaysLinkToLastBuild: true,
+                            keepAll: true,
+                            reportDir: 'build/reports/zap',
+                            reportFiles: 'zap-baseline-report.html,zap-api-report.html',
+                            reportName: 'OWASP ZAP Security Report'
+                        ])
+                    } catch (NoSuchMethodError ignored) {
+                        echo 'Plugin "HTML Publisher" no instalado en Jenkins; los reportes ZAP quedan archivados como artefactos.'
+                    }
+                }
+            }
+        }
+
         stage('Deploy') {
             when {
                 expression {
