@@ -49,7 +49,20 @@ dependencies {
 test {
     useJUnitPlatform()
     exclude 'io/reflectoring/buckpal/blackbox/**'
+    exclude 'io/reflectoring/buckpal/api/**'
     finalizedBy jacocoTestReport
+}
+
+tasks.register('apiTest', Test) {
+    description = 'Ejecuta las pruebas de API contra una instancia en ejecucion.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include 'io/reflectoring/buckpal/api/**'
+    outputs.upToDateWhen { false }
+    systemProperty 'api.baseUrl', System.getProperty('api.baseUrl', System.getenv('API_BASE_URL') ?: 'http://localhost:8080')
+    systemProperty 'api.maxResponseMs', System.getProperty('api.maxResponseMs', System.getenv('API_MAX_RESPONSE_MS') ?: '2000')
 }
 
 tasks.register('blackboxTest', Test) {
