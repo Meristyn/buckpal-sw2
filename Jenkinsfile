@@ -1,3 +1,5 @@
+import groovy.json.JsonOutput
+
 def runGradle(String tasks) {
     if (isUnix()) {
         sh "chmod +x gradlew && ./gradlew --no-daemon ${tasks}"
@@ -19,6 +21,103 @@ def runCmdStatus(String unixCmd, String winCmd = unixCmd) {
         return sh(script: unixCmd, returnStatus: true)
     } else {
         return bat(script: winCmd, returnStatus: true)
+    }
+}
+
+def notifyGitHubIssue(String buildStatus) {
+    try {
+        withCredentials([string(credentialsId: 'github-token', variable: 'GITHUB_TOKEN')]) {
+            def issueTitle = "[CI] Fallo en pipeline: ${env.JOB_NAME}"
+            def failedStage = env.LAST_STAGE ?: 'Desconocida'
+            def branchInfo = env.BRANCH_NAME ?: env.GIT_BRANCH ?: 'N/A'
+            def details = """### Fallo detectado en Jenkins CI/CD
+- **Job:** `${env.JOB_NAME}`
+- **Build:** `#${env.BUILD_NUMBER}`
+- **Estado:** `${buildStatus}`
+- **Rama:** `${branchInfo}`
+- **Etapa afectada:** `${failedStage}`
+- **URL de la build:** ${env.BUILD_URL}
+"""
+
+            def issuesFile = 'build/tmp-github-issues.json'
+            def payloadFile = 'build/tmp-github-payload.json'
+
+            try {
+                withEnv(["GH_LIST_URL=https://api.github.com/repos/${env.GITHUB_REPO}/issues?state=open&labels=Correcciones&per_page=100"]) {
+                    runCmd(
+                        'mkdir -p build && curl -sS -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$GH_LIST_URL" -o build/tmp-github-issues.json',
+                        'if not exist build mkdir build && curl -sS -H "Authorization: Bearer %GITHUB_TOKEN%" -H "Accept: application/vnd.github+json" "%GH_LIST_URL%" -o build\\tmp-github-issues.json'
+                    )
+                }
+
+                def existingNumber = null
+                def issues = readJSON(file: issuesFile)
+                if (issues instanceof List) {
+                    def match = issues.find { it instanceof Map && !it.pull_request && it.title == issueTitle }
+                    if (match) {
+                        existingNumber = match.number
+                    }
+                }
+
+                if (existingNumber) {
+                    echo "Ya existe un issue abierto (#${existingNumber}) con el titulo '${issueTitle}'; se agrega comentario..."
+                    writeFile(file: payloadFile, encoding: 'UTF-8', text: JsonOutput.toJson([body: details]))
+                    withEnv(["GH_POST_URL=https://api.github.com/repos/${env.GITHUB_REPO}/issues/${existingNumber}/comments"]) {
+                        runCmd(
+                            'curl -sS -X POST -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" --data-binary @build/tmp-github-payload.json "$GH_POST_URL" > /dev/null',
+                            'curl -sS -X POST -H "Authorization: Bearer %GITHUB_TOKEN%" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" --data-binary @build\\tmp-github-payload.json "%GH_POST_URL%" > NUL'
+                        )
+                    }
+                } else {
+                    echo "Creando nuevo issue en GitHub (${env.GITHUB_REPO}) con etiqueta Correcciones..."
+                    writeFile(file: payloadFile, encoding: 'UTF-8', text: JsonOutput.toJson([
+                        title : issueTitle,
+                        body  : details,
+                        labels: ['Correcciones']
+                    ]))
+                    withEnv(["GH_POST_URL=https://api.github.com/repos/${env.GITHUB_REPO}/issues"]) {
+                        runCmd(
+                            'curl -sS -X POST -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" --data-binary @build/tmp-github-payload.json "$GH_POST_URL" > /dev/null',
+                            'curl -sS -X POST -H "Authorization: Bearer %GITHUB_TOKEN%" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" --data-binary @build\\tmp-github-payload.json "%GH_POST_URL%" > NUL'
+                        )
+                    }
+                }
+            } finally {
+                runCmdStatus(
+                    'rm -f build/tmp-github-issues.json build/tmp-github-payload.json',
+                    'del /f /q build\\tmp-github-issues.json build\\tmp-github-payload.json 2>NUL || exit /b 0'
+                )
+            }
+        }
+    } catch (Exception e) {
+        echo "Se omite gestion de issue en GitHub (credencial 'github-token' faltante, plugin Pipeline Utility Steps ausente o error de red): ${e.message}"
+    }
+}
+
+def notifySlack(String buildStatus) {
+    try {
+        withCredentials([string(credentialsId: 'slack-webhook', variable: 'SLACK_WEBHOOK_URL')]) {
+            def failedStage = env.LAST_STAGE ?: 'N/A'
+            def branchInfo = env.BRANCH_NAME ?: env.GIT_BRANCH ?: 'N/A'
+            def icon = buildStatus == 'SUCCESS' ? ':white_check_mark:' : (buildStatus == 'UNSTABLE' ? ':warning:' : ':x:')
+            def text = "${icon} *BuckPal CI/CD* — Estado: *${buildStatus}* | Job: `${env.JOB_NAME}` `#${env.BUILD_NUMBER}` | Rama: `${branchInfo}` | Ultima etapa: `${failedStage}` | <${env.BUILD_URL}|Ver build>"
+            def payloadFile = 'build/tmp-slack-payload.json'
+
+            try {
+                writeFile(file: payloadFile, encoding: 'UTF-8', text: JsonOutput.toJson([text: text]))
+                runCmd(
+                    'curl -sS -X POST -H "Content-Type: application/json" --data-binary @build/tmp-slack-payload.json "$SLACK_WEBHOOK_URL" > /dev/null',
+                    'curl -sS -X POST -H "Content-Type: application/json" --data-binary @build\\tmp-slack-payload.json "%SLACK_WEBHOOK_URL%" > NUL'
+                )
+            } finally {
+                runCmdStatus(
+                    'rm -f build/tmp-slack-payload.json',
+                    'del /f /q build\\tmp-slack-payload.json 2>NUL || exit /b 0'
+                )
+            }
+        }
+    } catch (Exception e) {
+        echo "Se omite notificacion a Slack (credencial 'slack-webhook' faltante o error de red): ${e.message}"
     }
 }
 
@@ -373,14 +472,25 @@ pipeline {
 
         success {
             echo 'Pipeline ejecutado correctamente.'
+            script {
+                notifySlack('SUCCESS')
+            }
         }
 
         unstable {
             echo 'Pipeline finalizado con advertencias. Revisar resultados de pruebas o Quality Gate.'
+            script {
+                notifyGitHubIssue('UNSTABLE')
+                notifySlack('UNSTABLE')
+            }
         }
 
         failure {
             echo 'Error en el pipeline. Revisar los resultados.'
+            script {
+                notifyGitHubIssue('FAILURE')
+                notifySlack('FAILURE')
+            }
         }
     }
 }
