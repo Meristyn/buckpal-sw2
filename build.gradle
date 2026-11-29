@@ -32,6 +32,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.2.0'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.junit.jupiter:junit-jupiter-engine:5.9.3'
@@ -45,10 +46,31 @@ dependencies {
     runtimeOnly 'com.h2database:h2'
 }
 
+bootJar {
+    archiveFileName = 'buckpal.jar'
+}
+
+jar {
+    enabled = false
+}
+
 test {
     useJUnitPlatform()
     exclude 'io/reflectoring/buckpal/blackbox/**'
+    exclude 'io/reflectoring/buckpal/api/**'
     finalizedBy jacocoTestReport
+}
+
+tasks.register('apiTest', Test) {
+    description = 'Ejecuta las pruebas de API contra una instancia en ejecucion.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include 'io/reflectoring/buckpal/api/**'
+    outputs.upToDateWhen { false }
+    systemProperty 'api.baseUrl', System.getProperty('api.baseUrl', System.getenv('API_BASE_URL') ?: 'http://localhost:8080')
+    systemProperty 'api.maxResponseMs', System.getProperty('api.maxResponseMs', System.getenv('API_MAX_RESPONSE_MS') ?: '2000')
 }
 
 tasks.register('blackboxTest', Test) {
