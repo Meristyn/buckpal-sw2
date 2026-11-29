@@ -17,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 @Transactional
 public class DepositMoneyService implements DepositMoneyUseCase {
 
+    private static final AccountId EXTERNAL_ACCOUNT_ID = new AccountId(0L);
+
     private final LoadAccountPort loadAccountPort;
     private final AccountLock accountLock;
     private final UpdateAccountStatePort updateAccountStatePort;
@@ -30,7 +32,7 @@ public class DepositMoneyService implements DepositMoneyUseCase {
                 .orElseThrow(() -> new IllegalStateException("expected account ID not to be empty"));
 
         accountLock.lockAccount(accountId);
-        if (!account.deposit(command.money(), accountId)) {
+        if (!account.deposit(command.money(), EXTERNAL_ACCOUNT_ID)) {
             accountLock.releaseAccount(accountId);
             return false;
         }

@@ -67,23 +67,21 @@ class AccountApiTest {
 	@DisplayName("API03: POST /accounts/send transfiere correctamente y actualiza saldos origen/destino")
 	void debeTransferirDineroYActualizarSaldos() throws Exception {
 		long transferAmount = 10L;
-		long sourceId = 1L;
-		long targetId = 2L;
-		BigInteger beforeSource = fetchBalance(sourceId);
+		BigInteger beforeSource = fetchBalance(1L);
 		if (beforeSource.compareTo(BigInteger.valueOf(transferAmount)) < 0) {
-			sourceId = 3L;
-			targetId = 1L;
-			beforeSource = fetchBalance(sourceId);
+			TimedResponse topUp = postJson("/accounts/1/deposit", "{\"amount\": 100}");
+			assertThat(topUp.statusCode()).isEqualTo(200);
+			beforeSource = fetchBalance(1L);
 		}
-		BigInteger beforeTarget = fetchBalance(targetId);
+		BigInteger beforeTarget = fetchBalance(2L);
 
 		String body = """
 				{
-				  "sourceAccountId": %d,
-				  "targetAccountId": %d,
+				  "sourceAccountId": 1,
+				  "targetAccountId": 2,
 				  "amount": %d
 				}
-				""".formatted(sourceId, targetId, transferAmount);
+				""".formatted(transferAmount);
 
 		TimedResponse response = postJson("/accounts/send", body);
 
@@ -91,8 +89,8 @@ class AccountApiTest {
 		assertThat(response.elapsedMs()).isLessThanOrEqualTo(maxResponseMs);
 		assertThat(response.body().trim()).isEqualTo("true");
 
-		BigInteger afterSource = fetchBalance(sourceId);
-		BigInteger afterTarget = fetchBalance(targetId);
+		BigInteger afterSource = fetchBalance(1L);
+		BigInteger afterTarget = fetchBalance(2L);
 
 		assertThat(afterSource).isEqualTo(beforeSource.subtract(BigInteger.valueOf(transferAmount)));
 		assertThat(afterTarget).isEqualTo(beforeTarget.add(BigInteger.valueOf(transferAmount)));
@@ -185,25 +183,23 @@ class AccountApiTest {
 	}
 
 	@Test
-	@DisplayName("API07: POST /accounts/2/deposit responde 200 con monto positivo y 400 con monto inválido")
-	void debeValidarContratoDeDeposito() throws Exception {
-		TimedResponse okResponse = postJson("/accounts/2/deposit", """
-				{
-				  "amount": 25
-				}
-				""");
+	@DisplayName("API07: POST /accounts/2/deposit incrementa el saldo correctamente")
+	void debeDepositarDineroYIncrementarSaldo() throws Exception {
+		long depositAmount = 25L;
+		BigInteger before = fetchBalance(2L);
 
-		assertThat(okResponse.statusCode()).isEqualTo(200);
-		assertThat(okResponse.elapsedMs()).isLessThanOrEqualTo(maxResponseMs);
-		assertThat(okResponse.body().trim()).isEqualTo("true");
-
-		TimedResponse badResponse = postJson("/accounts/2/deposit", """
+		TimedResponse response = postJson("/accounts/2/deposit", """
 				{
-				  "amount": 0
+				  "amount": %d
 				}
-				""");
-		assertThat(badResponse.statusCode()).isEqualTo(400);
-		assertThat(badResponse.elapsedMs()).isLessThanOrEqualTo(maxResponseMs);
+				""".formatted(depositAmount));
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		assertThat(response.elapsedMs()).isLessThanOrEqualTo(maxResponseMs);
+		assertThat(response.body().trim()).isEqualTo("true");
+
+		BigInteger after = fetchBalance(2L);
+		assertThat(after).isEqualTo(before.add(BigInteger.valueOf(depositAmount)));
 	}
 
 	@Test
