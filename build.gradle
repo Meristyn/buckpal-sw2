@@ -2,6 +2,7 @@ plugins {
     id 'jacoco'
     id 'org.springframework.boot' version '3.1.0'
     id 'io.spring.dependency-management' version '1.0.11.RELEASE'
+    id 'org.sonarqube' version '4.4.1.3373'
 }
 
 group = 'io.reflectoring.buckpal'
@@ -31,6 +32,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.2.0'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.junit.jupiter:junit-jupiter-engine:5.9.3'
@@ -42,21 +44,66 @@ dependencies {
     testImplementation 'org.seleniumhq.selenium:selenium-java:4.52.0'
 
     runtimeOnly 'com.h2database:h2'
+}
 
+<<<<<<< HEAD
     testImplementation 'io.github.bonigarcia:webdrivermanager:5.9.2'
     testImplementation 'org.seleniumhq.selenium:selenium-java:4.52.0'
     runtimeOnly 'com.h2database:h2'
+=======
+bootJar {
+    archiveFileName = 'buckpal.jar'
+}
+
+jar {
+    enabled = false
+>>>>>>> 577ca93435459c4a448e7de62543ed54242e5950
 }
 
 test {
     useJUnitPlatform()
+    exclude 'io/reflectoring/buckpal/blackbox/**'
+    exclude 'io/reflectoring/buckpal/api/**'
+    finalizedBy jacocoTestReport
+}
+
+tasks.register('apiTest', Test) {
+    description = 'Ejecuta las pruebas de API contra una instancia en ejecucion.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include 'io/reflectoring/buckpal/api/**'
+    outputs.upToDateWhen { false }
+    systemProperty 'api.baseUrl', System.getProperty('api.baseUrl', System.getenv('API_BASE_URL') ?: 'http://localhost:8080')
+    systemProperty 'api.maxResponseMs', System.getProperty('api.maxResponseMs', System.getenv('API_MAX_RESPONSE_MS') ?: '2000')
+}
+
+tasks.register('blackboxTest', Test) {
+    description = 'Ejecuta las pruebas funcionales E2E de caja negra con Selenium.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include 'io/reflectoring/buckpal/blackbox/**'
+    shouldRunAfter test
     finalizedBy jacocoTestReport
 }
 
 jacocoTestReport {
     dependsOn test
+    executionData.setFrom(fileTree(buildDir).include('/jacoco/*.exec'))
     reports {
         xml.required = true
         html.required = true
+    }
+}
+
+sonar {
+    properties {
+        property 'sonar.projectKey', 'buckpal-sw2'
+        property 'sonar.projectName', 'BuckPal SW2'
+        property 'sonar.sourceEncoding', 'UTF-8'
+        property 'sonar.coverage.jacoco.xmlReportPaths', "${buildDir}/reports/jacoco/test/jacocoTestReport.xml"
     }
 }

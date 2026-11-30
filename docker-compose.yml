@@ -1,0 +1,12 @@
+services:
+  buckpal:
+    image: buckpal-sw2:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: buckpal-app
+    ports:
+      - "${APP_PORT:-8081}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: "${SPRING_PROFILES_ACTIVE:-demo}"
+    restart: unless-stopped
