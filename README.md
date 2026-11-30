@@ -572,6 +572,8 @@ El arreglo entró en el commit `0a573db` (`0a573db1ed05cec68fd73c423d0327c6d9218
 
 ### Disparo Automático del Build por SCM / Push
 
+![Build #6 disparado automáticamente por cambio en SCM](docs/img/scm_build.png)
+*Build #6 en Jenkins iniciado automáticamente por detección de cambios en SCM (`pollSCM`) tras el merge a `development`.*
 
 ---
 
