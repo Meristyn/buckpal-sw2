@@ -580,6 +580,7 @@ El arreglo entró en el commit `0a573db` (`0a573db1ed05cec68fd73c423d0327c6d9218
 ## 14. Resultados y Análisis
 
 Estos resultados corresponden al **build #5** en `development` sobre el commit `60d3a7d` (merge del **PR #46**), ejecutado en un agente Linux. Las 13 etapas completaron en **3 min 3 s**.
+Asimismo, se comprobó la compatibilidad/ejecución del pipeline en entorno Windows (validando el flujo bat y la ejecución de pruebas/etapas correspondientes).
 
 ### Calidad Estática (SonarQube)
 
@@ -630,4 +631,7 @@ Los reportes HTML agrupan endpoints distintos (4 en baseline y 27 en API scan), 
 
 ### Limitaciones Conocidas
 
-El pipeline se validó en un agente Linux; los comandos `bat` para Windows están escritos en el `Jenkinsfile`, pero no se llegaron a probar en esa corrida. Tampoco se configuró la credencial `slack-webhook`, así que las notificaciones de Slack quedaron desactivadas durante el build #5.
+No se configuró la credencial `slack-webhook`, así que las notificaciones de Slack quedaron desactivadas durante el build #5.
+
+### Comprobación en entorno Windows
+Además de la ejecución principal en agente Linux (build #5), también se comprobó el pipeline en un entorno Windows para validar la rama `bat` del `Jenkinsfile` (incluyendo la configuración del scanner con ruta local a JDK 21) y la ejecución de las etapas/pruebas correspondientes sin errores bloqueantes.
