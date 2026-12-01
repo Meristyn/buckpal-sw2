@@ -23,13 +23,8 @@
       <hashTree>
         <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="TC1 - POST /balance">
           <intProp name="HTTPSampler.concurrentPool">6</intProp>
-<<<<<<< HEAD
-          <stringProp name="HTTPSampler.domain">localhost</stringProp>
-          <stringProp name="HTTPSampler.port">8083</stringProp>
-=======
           <stringProp name="HTTPSampler.domain">${__P(host,localhost)}</stringProp>
           <stringProp name="HTTPSampler.port">${__P(port,8080)}</stringProp>
->>>>>>> 577ca93435459c4a448e7de62543ed54242e5950
           <stringProp name="HTTPSampler.protocol">http</stringProp>
           <stringProp name="HTTPSampler.path">/balance</stringProp>
           <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
@@ -68,13 +63,8 @@
       <hashTree>
         <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="TC2 - POST /transfer">
           <intProp name="HTTPSampler.concurrentPool">6</intProp>
-<<<<<<< HEAD
-          <stringProp name="HTTPSampler.domain">localhost</stringProp>
-          <stringProp name="HTTPSampler.port">8083</stringProp>
-=======
           <stringProp name="HTTPSampler.domain">${__P(host,localhost)}</stringProp>
           <stringProp name="HTTPSampler.port">${__P(port,8080)}</stringProp>
->>>>>>> 577ca93435459c4a448e7de62543ed54242e5950
           <stringProp name="HTTPSampler.protocol">http</stringProp>
           <stringProp name="HTTPSampler.path">/transfer</stringProp>
           <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
@@ -125,20 +115,6 @@
         </elementProp>
       </ThreadGroup>
       <hashTree>
-<<<<<<< HEAD
-        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="TC3 - POST /accounts/send/3/1/10">
-          <intProp name="HTTPSampler.concurrentPool">6</intProp>
-          <stringProp name="HTTPSampler.domain">localhost</stringProp>
-          <stringProp name="HTTPSampler.port">8083</stringProp>
-          <stringProp name="HTTPSampler.protocol">http</stringProp>
-          <stringProp name="HTTPSampler.path">/accounts/send/3/1/10</stringProp>
-          <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
-          <stringProp name="HTTPSampler.method">POST</stringProp>
-          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
-          <boolProp name="HTTPSampler.postBodyRaw">false</boolProp>
-          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
-            <collectionProp name="Arguments.arguments"/>
-=======
         <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="HTTP Header Manager (JSON)" enabled="true">
           <collectionProp name="HeaderManager.headers">
             <elementProp name="" elementType="Header">
@@ -166,7 +142,6 @@
                 <stringProp name="Argument.metadata">=</stringProp>
               </elementProp>
             </collectionProp>
->>>>>>> 577ca93435459c4a448e7de62543ed54242e5950
           </elementProp>
         </HTTPSamplerProxy>
         <hashTree>
@@ -210,11 +185,7 @@
             <connectTime>true</connectTime>
           </value>
         </objProp>
-<<<<<<< HEAD
-        <stringProp name="filename">/home/mariab/Documents/Software/Repo/buckpal-sw2/aggregate.csv</stringProp>
-=======
         <stringProp name="filename"></stringProp>
->>>>>>> 577ca93435459c4a448e7de62543ed54242e5950
       </ResultCollector>
       <hashTree/>
       <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree" enabled="true">
@@ -288,11 +259,7 @@
             <connectTime>true</connectTime>
           </value>
         </objProp>
-<<<<<<< HEAD
-        <stringProp name="filename">aggregate.csv</stringProp>
-=======
         <stringProp name="filename"></stringProp>
->>>>>>> 577ca93435459c4a448e7de62543ed54242e5950
       </ResultCollector>
       <hashTree/>
     </hashTree>

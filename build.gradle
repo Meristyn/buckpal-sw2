@@ -46,18 +46,12 @@ dependencies {
     runtimeOnly 'com.h2database:h2'
 }
 
-<<<<<<< HEAD
-    testImplementation 'io.github.bonigarcia:webdrivermanager:5.9.2'
-    testImplementation 'org.seleniumhq.selenium:selenium-java:4.52.0'
-    runtimeOnly 'com.h2database:h2'
-=======
 bootJar {
     archiveFileName = 'buckpal.jar'
 }
 
 jar {
     enabled = false
->>>>>>> 577ca93435459c4a448e7de62543ed54242e5950
 }
 
 test {

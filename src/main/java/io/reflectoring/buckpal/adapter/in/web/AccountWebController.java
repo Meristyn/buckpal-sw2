@@ -18,10 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-<<<<<<< HEAD
-=======
 @Hidden
->>>>>>> 577ca93435459c4a448e7de62543ed54242e5950
 @WebAdapter
 @Controller
 @RequiredArgsConstructor
