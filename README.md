@@ -85,42 +85,47 @@ Un usuario en el navegador entra por Thymeleaf (`GET /`) para consultar saldos (
 
 ```mermaid
 flowchart LR
-    WebUser["Usuario Web (Navegador)"]
-    ApiClient["Cliente API / Swagger UI"]
+    %% Actores
+    Web([Usuario Web])
+    API([Cliente API])
 
-    subgraph WebUI["Adaptador Web MVC (Thymeleaf)"]
-        UC_WebIdx["Ver interfaz principal (GET /)"]
-        UC_WebBal["Consultar saldo web (POST /balance)"]
-        UC_WebTrf["Transferir dinero web (POST /transfer)"]
+    subgraph Sistema [Sistema BuckPal]
+        %% Casos de Uso Principales
+        UC_Transfer(Transferir Dinero)
+        UC_Balance(Consultar Saldo)
+        UC_Deposit(Depositar Dinero)
+
+        %% Sub-casos de uso (Lógica de negocio)
+        INC_Validar(Validar monto > 0 y <= 10000)
+        INC_Cargar(Cargar cuentas - 10 días)
+        INC_Bloquear(Bloquear/Liberar cuentas)
+        INC_Verificar(Verificar saldo suficiente)
+        INC_Persistir(Registrar y Persistir)
+        INC_Calcular(Calcular saldo neto)
+        INC_Externo(Registrar origen externo 0L)
     end
 
-    subgraph RestAPI["Adaptadores REST (JSON / OpenAPI)"]
-        UC_RestBal["Consultar saldo REST (GET /accounts/{id}/balance)"]
-        UC_RestTrf["Transferir dinero REST (POST /accounts/send)"]
-        UC_RestDep["Depositar dinero REST (POST /accounts/{id}/deposit)"]
-        UC_Docs["Explorar contrato OpenAPI (/swagger-ui.html y /v3/api-docs)"]
-    end
+    %% Relaciones Actores
+    Web --> UC_Transfer
+    Web --> UC_Balance
+    
+    API --> UC_Transfer
+    API --> UC_Balance
+    API --> UC_Deposit
 
-    subgraph UseCases["Puertos de Entrada (Casos de Uso)"]
-        P_Bal["GetAccountBalanceUseCase"]
-        P_Send["SendMoneyUseCase"]
-        P_Dep["DepositMoneyUseCase"]
-    end
+    %% Relaciones Include (Lógica interna)
+    UC_Transfer -. "<<include>>" .-> INC_Validar
+    UC_Transfer -. "<<include>>" .-> INC_Cargar
+    UC_Transfer -. "<<include>>" .-> INC_Bloquear
+    UC_Transfer -. "<<include>>" .-> INC_Verificar
+    UC_Transfer -. "<<include>>" .-> INC_Persistir
 
-    WebUser --> UC_WebIdx
-    WebUser --> UC_WebBal
-    WebUser --> UC_WebTrf
+    UC_Balance -. "<<include>>" .-> INC_Cargar
+    UC_Balance -. "<<include>>" .-> INC_Calcular
 
-    ApiClient --> UC_RestBal
-    ApiClient --> UC_RestTrf
-    ApiClient --> UC_RestDep
-    ApiClient --> UC_Docs
-
-    UC_WebBal --> P_Bal
-    UC_RestBal --> P_Bal
-    UC_WebTrf --> P_Send
-    UC_RestTrf --> P_Send
-    UC_RestDep --> P_Dep
+    UC_Deposit -. "<<include>>" .-> INC_Validar
+    UC_Deposit -. "<<include>>" .-> INC_Externo
+    UC_Deposit -. "<<include>>" .-> INC_Persistir
 ```
 
 ---
@@ -225,7 +230,6 @@ classDiagram
     DepositMoneyService ..> Account : "usa"
     GetAccountBalanceService ..> Account : "consulta"
 ```
-
 ---
 
 ## 6. Visión General de Arquitectura
@@ -635,3 +639,4 @@ No se configuró la credencial `slack-webhook`, así que las notificaciones de S
 
 ### Comprobación en entorno Windows
 Además de la ejecución principal en agente Linux (build #5), también se comprobó el pipeline en un entorno Windows para validar la rama `bat` del `Jenkinsfile` (incluyendo la configuración del scanner con ruta local a JDK 21) y la ejecución de las etapas/pruebas correspondientes sin errores bloqueantes.
+![Pipeline de Jenkins en Windows](docs/img/jenkinsPipeline-Wind.png)
