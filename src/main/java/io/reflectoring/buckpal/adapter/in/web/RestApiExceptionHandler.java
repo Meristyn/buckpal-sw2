@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+private static final String ERROR = "error";
+
 @RestControllerAdvice(assignableTypes = {
 		SendMoneyController.class,
 		AccountBalanceController.class,
@@ -22,14 +24,14 @@ class RestApiExceptionHandler {
 	@ExceptionHandler(ThresholdExceededException.class)
 	ResponseEntity<Map<String, String>> handleThresholdExceeded(ThresholdExceededException ex) {
 		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
-				.body(Map.of("error", ex.getMessage()));
+				.body(Map.of(ERROR, ex.getMessage()));
 	}
 
 	@ExceptionHandler(EntityNotFoundException.class)
 	ResponseEntity<Map<String, String>> handleEntityNotFound(EntityNotFoundException ex) {
 		String message = ex.getMessage() != null ? ex.getMessage() : "Account not found";
 		return ResponseEntity.status(HttpStatus.NOT_FOUND)
-				.body(Map.of("error", message));
+				.body(Map.of(ERROR, message));
 	}
 
 	@ExceptionHandler({
@@ -41,7 +43,7 @@ class RestApiExceptionHandler {
 	})
 	ResponseEntity<Map<String, String>> handleBadRequest(Exception ex) {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-				.body(Map.of("error", "Invalid request parameters"));
+				.body(Map.of(ERROR, "Invalid request parameters"));
 	}
 
 }
