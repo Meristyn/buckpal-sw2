@@ -4,7 +4,6 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import io.reflectoring.buckpal.archunit.HexagonalArchitecture;
 import org.junit.jupiter.api.Test;
 
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 class DependencyRuleTests {
 
