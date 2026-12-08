@@ -12,14 +12,14 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-private static final String ERROR = "error";
-
 @RestControllerAdvice(assignableTypes = {
 		SendMoneyController.class,
 		AccountBalanceController.class,
 		DepositMoneyController.class
 })
 class RestApiExceptionHandler {
+
+	private static final String ERROR = "error";
 
 	@ExceptionHandler(ThresholdExceededException.class)
 	ResponseEntity<Map<String, String>> handleThresholdExceeded(ThresholdExceededException ex) {
